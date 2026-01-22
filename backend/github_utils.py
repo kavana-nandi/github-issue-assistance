@@ -1,28 +1,26 @@
 import requests
 
 def fetch_github_issue(repo_url: str, issue_number: int):
-    """
-    Fetches title, body, and comments for ANY public GitHub repository issue
-    """
+    try:
+        parts = repo_url.rstrip("/").split("/")
+        owner, repo = parts[-2], parts[-1]
 
-    # Convert full URL → owner/repo
-    # Example: https://github.com/facebook/react → facebook/react
-    repo_path = repo_url.replace("https://github.com/", "").strip("/")
+        issue_url = f"https://api.github.com/repos/{owner}/{repo}/issues/{issue_number}"
 
-    issue_api_url = f"https://api.github.com/repos/{repo_path}/issues/{issue_number}"
-    comments_api_url = f"{issue_api_url}/comments"
+        issue_resp = requests.get(issue_url, timeout=10)
+        if issue_resp.status_code != 200:
+            raise Exception("GitHub issue not found")
 
-    issue_response = requests.get(issue_api_url)
-    comments_response = requests.get(comments_api_url)
+        issue = issue_resp.json()
 
-    if issue_response.status_code != 200:
-        raise Exception("GitHub issue not found or repository is invalid")
+        comments_resp = requests.get(issue["comments_url"], timeout=10)
+        comments = comments_resp.json() if comments_resp.status_code == 200 else []
 
-    issue_data = issue_response.json()
-    comments_data = comments_response.json() if comments_response.status_code == 200 else []
+        return {
+            "title": issue.get("title", ""),
+            "body": issue.get("body", ""),
+            "comments": [c.get("body", "") for c in comments]
+        }
 
-    return {
-        "title": issue_data.get("title", ""),
-        "body": issue_data.get("body", ""),
-        "comments": [comment["body"] for comment in comments_data]
-    }
+    except requests.exceptions.Timeout:
+        raise Exception("GitHub API timeout")
